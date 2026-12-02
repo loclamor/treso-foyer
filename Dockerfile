@@ -145,7 +145,8 @@ RUN <<-'EOF'
 	apt-get update
 	apt-get install -y --no-install-recommends libtree
 	mkdir -p /tmp/libs
-	BINARIES=(frankenphp php file pg_dump)
+	# /usr/bin/pg_dump est un symlink vers pg_wrapper (script Perl) : libtree exige un vrai ELF
+	BINARIES=(frankenphp php file /usr/lib/postgresql/*/bin/pg_dump)
 	for target in $(printf '%s\n' "${BINARIES[@]}" | xargs -I{} which {}) \
 		$(find "$(php -r 'echo ini_get("extension_dir");')" -maxdepth 2 -name "*.so"); do
 		libtree -pv "$target" 2>/dev/null | grep -oP '(?:── )\K/\S+(?= \[)' | while IFS= read -r lib; do
@@ -187,7 +188,8 @@ ENV  OPENSSL_CONF=/etc/ssl/openssl.cnf XDG_CONFIG_HOME=/config XDG_DATA_HOME=/da
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils postgresql-client python3 && rm -rf /var/lib/apt/lists/*
 
-COPY --from=frankenphp_prod_builder /usr/bin/pg_dump /usr/bin/pg_dump
+# vrai binaire pg_dump (pas le wrapper pg_wrapper, qui exige postgresql-common absent de debian:13-slim)
+COPY --from=frankenphp_prod_builder /usr/lib/postgresql/*/bin/pg_dump /usr/bin/pg_dump
 
 RUN <<-EOF
 	mkdir -p /data/caddy /config/caddy
