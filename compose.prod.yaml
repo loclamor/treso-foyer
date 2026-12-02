@@ -1,6 +1,8 @@
 # Production environment override
 # Secrets obligatoires (le démarrage échoue s'ils manquent, au lieu de garder une valeur par défaut publique) :
-# APP_SECRET, POSTGRES_PASSWORD, CADDY_MERCURE_JWT_SECRET.
+# APP_SECRET, POSTGRES_PASSWORD, CADDY_MERCURE_JWT_SECRET, ACCOUNT_NUMBER_PEPPER.
+# L'image prod n'embarque pas .env.local (.dockerignore) et fige .env via `composer dump-env prod` :
+# toute variable lue par Symfony et définie dans .env.local doit être relayée ici.
 services:
   php:
     image: ${IMAGES_PREFIX:-}app-php-prod
@@ -15,6 +17,10 @@ services:
       MERCURE_PUBLISHER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:?CADDY_MERCURE_JWT_SECRET doit être défini}
       MERCURE_SUBSCRIBER_JWT_KEY: ${CADDY_MERCURE_JWT_SECRET:?CADDY_MERCURE_JWT_SECRET doit être défini}
       MERCURE_JWT_SECRET: ${CADDY_MERCURE_JWT_SECRET:?CADDY_MERCURE_JWT_SECRET doit être défini}
+      # Pepper HMAC des numéros de compte : ne JAMAIS le changer après le premier import.
+      ACCOUNT_NUMBER_PEPPER: ${ACCOUNT_NUMBER_PEPPER:?ACCOUNT_NUMBER_PEPPER doit être défini (ex. openssl rand -hex 32)}
+      VEHICLE_LOOKUP_PROVIDER: ${VEHICLE_LOOKUP_PROVIDER:-none}
+      VEHICLE_LOOKUP_TOKEN: ${VEHICLE_LOOKUP_TOKEN:-}
       # HSTS et CSP uniquement en prod : en dev, HSTS sur localhost forcerait le https sur le serveur Vite
       # (http://localhost:5173) et la CSP bloquerait Vite et la barre du profiler.
       CADDY_SERVER_EXTRA_DIRECTIVES: |

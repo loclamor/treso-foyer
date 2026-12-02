@@ -43,9 +43,14 @@ Variables optionnelles :
 | `HTTP_PORT=80` / `HTTPS_PORT=443` | Ports publiés sur l'hôte (défaut 8180/8543) |
 | `BIND_ADDRESS=0.0.0.0` | Exposer au-delà de localhost (défaut `127.0.0.1`) |
 
-En cible `prod`, `APP_SECRET`, `POSTGRES_PASSWORD` et `CADDY_MERCURE_JWT_SECRET` sont
-**obligatoires** : le démarrage échoue sinon (`compose.prod.yaml`). La valeur par défaut
-versionnée de `ACCOUNT_NUMBER_PEPPER` est refusée au démarrage.
+En cible `prod`, `APP_SECRET`, `POSTGRES_PASSWORD`, `CADDY_MERCURE_JWT_SECRET` et
+`ACCOUNT_NUMBER_PEPPER` sont **obligatoires** : le démarrage échoue sinon (`compose.prod.yaml`).
+La valeur par défaut versionnée de `ACCOUNT_NUMBER_PEPPER` est refusée au démarrage.
+
+L'image prod **n'embarque pas `.env.local`** (exclu par `.dockerignore`) et fige `.env` au build
+(`composer dump-env prod`) : une variable lue par Symfony n'atteint le conteneur que si
+`compose.prod.yaml` la relaie dans `environment:`. Toute nouvelle variable de `.env.local`
+utile en prod doit y être ajoutée.
 
 **Piège : Docker Compose ne lit pas `.env.local`.** Compose n'interpole les `${VAR}` que
 depuis le fichier `.env` du projet (et le shell) ; `.env.local` n'est lu que par Symfony,
