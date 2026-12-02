@@ -222,7 +222,7 @@ Le port public HTTPS est alors un port alternatif (ex. 8443) forwardé par la bo
    EOF
    chmod 600 ~/banque/data/certs/ovh.ini
 
-   sudo docker run --rm -v ~/banque/data/certs:/certs \
+   sudo docker run --rm -v ~/banque/data/certs:/etc/letsencrypt \
      -v ~/banque/data/certs/ovh.ini:/creds/ovh.ini:ro \
      certbot/dns-ovh:latest certonly --dns-ovh --dns-ovh-credentials /creds/ovh.ini \
      -d banque.example.com --cert-name banque.example.com -m <email> --agree-tos --non-interactive
@@ -246,7 +246,7 @@ Le port public HTTPS est alors un port alternatif (ex. 8443) forwardé par la bo
 7. **Renouvellement** (cert LE = 90 jours), cron hôte :
 
    ```
-   0 3 * * * cd /home/<user>/banque && sudo docker run --rm -v $PWD/data/certs:/certs -v $PWD/data/certs/ovh.ini:/creds/ovh.ini:ro certbot/dns-ovh:latest renew --cert-name banque.example.com --non-interactive && sudo chown -R 33:33 data/certs && docker compose --env-file .env --env-file .env.local -f compose.yaml -f compose.prod.yaml -f compose.prod.local.yaml restart php
+   0 3 * * * cd /home/<user>/banque && sudo docker run --rm -v $PWD/data/certs:/etc/letsencrypt -v $PWD/data/certs/ovh.ini:/creds/ovh.ini:ro certbot/dns-ovh:latest renew --cert-name banque.example.com --non-interactive && sudo chown -R 33:33 data/certs && docker compose --env-file .env --env-file .env.local -f compose.yaml -f compose.prod.yaml -f compose.prod.local.yaml restart php
    ```
 
 Accès : `https://banque.example.com:8443/` — certificat valide, aucune config côté clients.
