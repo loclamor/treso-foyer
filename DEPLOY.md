@@ -200,6 +200,57 @@ Le service monte `data/backups/` en **lecture seule** et ne démarre vraiment l'
 Logs : `$DCP logs backup-remote`. Autre remote (S3, Dropbox…) : même mécanisme,
 avec `RCLONE_CONFIG_<REMOTE>_TYPE` adapté et `BACKUP_REMOTE=<remote>:<chemin>`.
 
+## 5b. Certificat Let's Encrypt par DNS-01 (OVH) quand 80/443 publics sont pris
+
+Si la box occupe déjà 80/443 (ex. interface d admin de la box), Let's Encrypt en HTTP-01 est
+impossible. On passe alors le certificat en **challenge DNS-01 via l'API OVH** (aucun port
+entrant requis) avec `certbot/dns-ovh`, et Caddy sert ce certificat via `CADDY_TLS`.
+Le port public HTTPS est alors un port alternatif (ex. 8443) forwardé par la box.
+
+1. **Token API OVH** : <https://www.ovh.com/auth/api/createToken/> — droits `GET,PUT,POST,DELETE`
+   sur `/domain/zone/*`. Noter Application Key, Application Secret, Consumer Key.
+2. **DNS OVH** : record `banque.example.com` type A → IP publique de la box.
+3. **Box** : forward `8443/tcp` → `192.0.2.10:443`.
+4. Sur le serveur, credentials et premier certificat :
+
+   ```bash
+   mkdir -p ~/banque/data/certs
+   cat > ~/banque/data/certs/ovh.ini <<'EOF'
+   dns_ovh_application_key = <AK>
+   dns_ovh_application_secret = <AS>
+   dns_ovh_consumer_key = <CK>
+   EOF
+   chmod 600 ~/banque/data/certs/ovh.ini
+
+   sudo docker run --rm -v ~/banque/data/certs:/certs \
+     -v ~/banque/data/certs/ovh.ini:/creds/ovh.ini:ro \
+     certbot/dns-ovh:latest certonly --dns-ovh --dns-ovh-credentials /creds/ovh.ini \
+     -d banque.example.com --cert-name banque.example.com -m <email> --agree-tos --non-interactive
+   ```
+
+5. `.env.local` :
+
+   ```bash
+   SERVER_NAME=banque.example.com
+   HTTPS_PORT=8443
+   HTTP_PORT=8180
+   BIND_ADDRESS=0.0.0.0
+   DEFAULT_URI=https://banque.example.com:8443
+   CADDY_MERCURE_PUBLIC_URL=https://banque.example.com:8443/.well-known/mercure
+   CADDY_TLS=tls /app/data/certs/live/banque.example.com/fullchain.pem /app/data/certs/live/banque.example.com/privkey.pem
+   ```
+
+   (`data/` est déjà monté dans le conteneur via `compose.prod.local.yaml`.)
+6. `sudo chown -R 33:33 ~/banque/data/certs` (le conteneur lit en UID 33) puis
+   `$DCP up -d --force-recreate php`.
+7. **Renouvellement** (cert LE = 90 jours), cron hôte :
+
+   ```
+   0 3 * * * cd /home/<user>/banque && sudo docker run --rm -v $PWD/data/certs:/certs -v $PWD/data/certs/ovh.ini:/creds/ovh.ini:ro certbot/dns-ovh:latest renew --cert-name banque.example.com --non-interactive && sudo chown -R 33:33 data/certs && docker compose --env-file .env --env-file .env.local -f compose.yaml -f compose.prod.yaml -f compose.prod.local.yaml restart php
+   ```
+
+Accès : `https://banque.example.com:8443/` — certificat valide, aucune config côté clients.
+
 ## 6. Sécurité réseau
 
 - L'API exige une session authentifiée (`^/api` → `ROLE_USER`, `config/packages/security.yaml`) ;
