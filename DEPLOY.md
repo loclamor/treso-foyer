@@ -44,11 +44,29 @@ En cible `prod`, `APP_SECRET`, `POSTGRES_PASSWORD` et `CADDY_MERCURE_JWT_SECRET`
 **obligatoires** : le démarrage échoue sinon (`compose.prod.yaml`). La valeur par défaut
 versionnée de `ACCOUNT_NUMBER_PEPPER` est refusée au démarrage.
 
+**Piège : Docker Compose ne lit pas `.env.local`.** Compose n'interpole les `${VAR}` que
+depuis le fichier `.env` du projet (et le shell) ; `.env.local` n'est lu que par Symfony,
+au runtime. Sans précaution, le démarrage échoue avec
+`required variable CADDY_MERCURE_JWT_SECRET is missing a value`. Deux solutions :
+préfixer **toutes** les commandes Compose de `--env-file .env --env-file .env.local`
+(plusieurs `--env-file` sont acceptés, le dernier est prioritaire), ou recopier les secrets
+dans `.env` (fichier versionné : ne pas committer le résultat). Dans toute la suite de ce
+document, `DCP` désigne :
+
+```bash
+DCP="docker compose --env-file .env --env-file .env.local -f compose.yaml -f compose.prod.yaml"
+# si vous montez data/ via compose.prod.local.yaml, ajoutez aussi : -f compose.prod.local.yaml
+```
+
+Autre piège : `compose.prod.yaml` est **indispensable** dans toute commande Compose en prod
+(c'est lui qui définit l'image `app-php-prod` et le `build` du service `php`) ; sans lui,
+Compose échoue avec `service "php" has neither an image nor a build context specified`.
+
 ## 3. Build et démarrage (prod)
 
 ```bash
-docker compose -f compose.yaml -f compose.prod.yaml build --pull
-docker compose -f compose.yaml -f compose.prod.yaml up --detach --wait
+$DCP build --pull
+$DCP up --detach --wait
 ```
 
 - L'image `app-php-prod` embarque le front buildé (Vite) et tourne en `APP_ENV=prod`
@@ -66,10 +84,10 @@ Application disponible sur `https://<SERVER_NAME>` (ou `https://<SERVER_NAME>:<H
 
 ```bash
 # Foyer + catégories par défaut (idempotent)
-docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:setup
+$DCP exec php bin/console app:setup
 
 # Un compte de connexion par personne du foyer (pas d'inscription en ligne)
-docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:member:add <identifiant> "<Nom affiché>"
+$DCP exec php bin/console app:member:add <identifiant> "<Nom affiché>"
 ```
 
 ## 5. Données et sauvegardes
@@ -85,17 +103,57 @@ docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console app:mem
         - ./data:/app/data
   ```
 
-  puis ajoutez `-f compose.prod.local.yaml` à toutes les commandes Compose.
+  puis ajoutez `-f compose.prod.local.yaml` à `DCP` (toutes les commandes Compose).
+- **Droits sur `data/`** : en prod le conteneur `php` tourne en `www-data` (UID 33). Si `data/`
+  a été copié sur l'hôte avec un autre propriétaire (ex. `scp` en root), le backup automatique
+  échoue (`Permission denied` sur `data/backups/*.tmp`) et les imports sont impossibles.
+  Corriger sur l'hôte :
+
+  ```bash
+  sudo chown -R 33:33 data
+  ```
+
 - Rangement des relevés côté serveur (l'image embarque `python3`, `pdftotext` et `tools/`) :
 
   ```bash
-  docker compose -f compose.yaml -f compose.prod.yaml exec php python3 -I tools/ranger_releves.py            # simulation
-  docker compose -f compose.yaml -f compose.prod.yaml exec php python3 -I tools/ranger_releves.py --apply    # réel
+  $DCP exec php python3 -I tools/ranger_releves.py            # simulation
+  $DCP exec php python3 -I tools/ranger_releves.py --apply    # réel
   ```
 
-- Sauvegarde de la base : `make backup` (commande `app:backup`, dump gzipé dans
-  `data/backups/banque-<date>.sql.gz`) — en prod, préfixer par les mêmes `-f` Compose.
-  Restauration : `zcat <dump> | docker compose ... exec -T database psql -U banque banque`.
+- Sauvegarde de la base : `make backup` en local ; en prod, `$DCP exec php bin/console app:backup`
+  (dump gzipé dans `data/backups/banque-<date>.sql.gz`).
+
+### Restaurer un dump
+
+**Ne jamais restaurer sur une base dont le schéma existe déjà** (migrations jouées au
+démarrage du conteneur `php`) : le dump tente de recréer tables, index et contraintes →
+`relation "..." already exists` en cascade et données partiellement insérées. Toujours
+repartir d'un schéma vide :
+
+```bash
+# base encore en ligne (migrations déjà jouées) : vider le schéma
+$DCP exec -T database psql -U banque -d banque -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+
+# ou base neuve : supprimer le volume (conteneurs arrêtés)
+$DCP down
+docker volume rm banque_database_data
+$DCP up --detach --wait database
+
+# puis, dans les deux cas :
+zcat data/backups/banque-<date>.sql.gz | $DCP exec -T database psql -U banque banque
+```
+
+### Migrer les données d'une instance locale vers le serveur
+
+1. Sur le poste local : `make backup` → `data/backups/banque-<date>.sql.gz`.
+2. Copier vers le serveur : `scp -r data/ user@serveur:~/banque/data/` et
+   `scp .env.local user@serveur:~/banque/.env.local`.
+3. Sur le serveur : `sudo chown -R 33:33 data` (voir droits ci-dessus), puis restaurer le dump
+   (procédure ci-dessus), puis `$DCP exec php bin/console app:setup` et
+   `app:member:add` pour recréer les accès.
+4. **`ACCOUNT_NUMBER_PEPPER` doit être identique** à celui de l'instance locale (copié via
+   `.env.local`) : ne jamais le régénérer, sinon les empreintes des numéros de compte
+   deviennent illisibles.
 
 ### Sauvegardes automatiques
 
@@ -108,8 +166,8 @@ BACKUP_INTERVAL=1d       # fréquence : secondes, ou suffixe m/h/d/w (30m, 12h, 
 BACKUP_KEEP=14           # nombre de dumps conservés, les plus anciens sont supprimés
 ```
 
-Puis recréer le conteneur : `docker compose -f compose.yaml -f compose.prod.yaml up -d php`.
-Logs du watcher : `docker compose ... logs php` (ligne « Backup base effectué » / « app:backup --watch démarré »).
+Puis recréer le conteneur : `$DCP up -d php`.
+Logs du watcher : `$DCP logs php` (ligne « Backup base effectué » / « app:backup --watch démarré »).
 
 ### Sauvegardes externes (Google Drive)
 
@@ -134,8 +192,8 @@ docker run -it --rm rclone/rclone authorize "drive"
 ```
 
 Le service monte `data/backups/` en **lecture seule** et ne démarre vraiment l'upload que si
-`BACKUP_REMOTE` est renseigné. Démarrage : `docker compose -f compose.yaml -f compose.prod.yaml up -d`.
-Logs : `docker compose ... logs backup-remote`. Autre remote (S3, Dropbox…) : même mécanisme,
+`BACKUP_REMOTE` est renseigné. Démarrage : `$DCP up -d`.
+Logs : `$DCP logs backup-remote`. Autre remote (S3, Dropbox…) : même mécanisme,
 avec `RCLONE_CONFIG_<REMOTE>_TYPE` adapté et `BACKUP_REMOTE=<remote>:<chemin>`.
 
 ## 6. Sécurité réseau
@@ -152,13 +210,13 @@ avec `RCLONE_CONFIG_<REMOTE>_TYPE` adapté et `BACKUP_REMOTE=<remote>:<chemin>`.
 
 ```bash
 # Logs
-docker compose -f compose.yaml -f compose.prod.yaml logs --tail=100 --follow php
+$DCP logs --tail=100 --follow php
 
 # Console Symfony
-docker compose -f compose.yaml -f compose.prod.yaml exec php bin/console <commande>
+$DCP exec php bin/console <commande>
 
 # État des conteneurs
-docker compose -f compose.yaml -f compose.prod.yaml ps
+$DCP ps
 ```
 
 ## 8. Limites connues
@@ -170,26 +228,26 @@ docker compose -f compose.yaml -f compose.prod.yaml ps
 
 ## 9. Mise à jour d'une instance déployée
 
-Procédure complète, à exécuter depuis la racine du dépôt sur le serveur (ajoutez
-`-f compose.prod.local.yaml` partout si vous montez `data/` via ce fichier) :
+Procédure complète, à exécuter depuis la racine du dépôt sur le serveur (avec `DCP` défini
+comme en section 2 ; ajoutez `-f compose.prod.local.yaml` si vous montez `data/`) :
 
 ```bash
 # 0. Sauvegarde de précaution (avant toute mise à jour)
-make backup        # dump dans data/backups/banque-<date>.sql.gz
+$DCP exec php bin/console app:backup   # dump dans data/backups/banque-<date>.sql.gz
 
 # 1. Récupérer la nouvelle version
 git pull
 
 # 2. Reconstruire l'image et redémarrer
-docker compose -f compose.yaml -f compose.prod.yaml build --pull
-docker compose -f compose.yaml -f compose.prod.yaml up --detach --wait
+$DCP build --pull
+$DCP up --detach --wait
 #    -> les migrations Doctrine sont jouées automatiquement au démarrage
 #       (frankenphp/docker-entrypoint.sh), --wait attend que le conteneur soit sain
 
 # 3. Vérifier
-docker compose -f compose.yaml -f compose.prod.yaml ps                 # php + database healthy
+$DCP ps                 # php + database healthy
 curl -s https://<SERVER_NAME>/api/health                               # endpoint public
-docker compose -f compose.yaml -f compose.prod.yaml logs --tail=50 php
+$DCP logs --tail=50 php
 # puis se connecter sur l'interface pour contrôler visuellement
 ```
 
@@ -197,16 +255,16 @@ docker compose -f compose.yaml -f compose.prod.yaml logs --tail=50 php
 
 ```bash
 # revenir au commit précédent et reconstruire
-docker compose -f compose.yaml -f compose.prod.yaml down
+$DCP down
 git checkout <commit-précédent>
-docker compose -f compose.yaml -f compose.prod.yaml build --pull
-docker compose -f compose.yaml -f compose.prod.yaml up --detach --wait
+$DCP build --pull
+$DCP up --detach --wait
 
-# si la base a été migrée et doit être restaurée :
-docker compose -f compose.yaml -f compose.prod.yaml down
-docker volume rm <projet>_database_data   # ou restaurer le volume
-# recréer la base puis restaurer le dump :
-zcat data/backups/banque-<date>.sql.gz | docker compose -f compose.yaml -f compose.prod.yaml exec -T database psql -U banque banque
+# si la base a été migrée et doit être restaurée : schéma vide d'abord (voir section 5)
+$DCP down
+docker volume rm banque_database_data
+$DCP up --detach --wait database
+zcat data/backups/banque-<date>.sql.gz | $DCP exec -T database psql -U banque banque
 ```
 
 Règles :
