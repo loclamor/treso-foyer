@@ -202,7 +202,7 @@ avec `RCLONE_CONFIG_<REMOTE>_TYPE` adapté et `BACKUP_REMOTE=<remote>:<chemin>`.
 
 ## 5b. Certificat Let's Encrypt par DNS-01 (OVH) quand 80/443 publics sont pris
 
-Si la box occupe déjà 80/443 (ex. interface d admin de la box), Let's Encrypt en HTTP-01 est
+Si la box occupe déjà 80/443 (ex. interface d'admin de la box), Let's Encrypt en HTTP-01 est
 impossible. On passe alors le certificat en **challenge DNS-01 via l'API OVH** (aucun port
 entrant requis) avec `certbot/dns-ovh`, et Caddy sert ce certificat via `CADDY_TLS`.
 Le port public HTTPS est alors un port alternatif (ex. 8443) forwardé par la box.
