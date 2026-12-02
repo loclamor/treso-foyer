@@ -10,7 +10,7 @@
 
 {$CADDY_EXTRA_CONFIG}
 
-{$CADDY_SITE_ADDRESS:{$SERVER_NAME:localhost}} {
+{$CADDY_SITE_ADDRESS} {
 	# Sans domaine public : deux options.
 	# - HTTP clair sur le LAN (smartphones, rien à configurer) : CADDY_SITE_ADDRESS=http://192.0.2.10
 	#   (le préfixe http:// désactive TLS pour ce site ; prévoir aussi DEFAULT_URI et

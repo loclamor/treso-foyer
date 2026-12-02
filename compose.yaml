@@ -6,7 +6,7 @@ services:
       SERVER_NAME: ${SERVER_NAME:-localhost}, php:80
       # Caddyfile : adresse du site (ex. http://192.0.2.10 pour servir en HTTP clair sur le LAN)
       # et directive TLS optionnelle (ex. "tls internal" pour un nom local sans domaine public)
-      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-}
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-${SERVER_NAME:-localhost}}
       CADDY_TLS: ${CADDY_TLS:-}
       DEFAULT_URI: ${DEFAULT_URI:-https://${SERVER_NAME:-localhost}:${HTTPS_PORT:-8543}}
       MERCURE_TRUSTED_ISSUERS: ${CADDY_MERCURE_JWT_ISSUER:-https://localhost}
