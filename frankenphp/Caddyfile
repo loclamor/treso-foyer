@@ -10,9 +10,13 @@
 
 {$CADDY_EXTRA_CONFIG}
 
-{$SERVER_NAME:localhost} {
-	# Sans domaine public (ex. SERVER_NAME=<IP> ou nom .lan), passer CADDY_TLS="tls internal"
-	# : curl et les navigateurs n'envoient pas de SNI pour une IP littérale, le handshake échoue sinon.
+{$CADDY_SITE_ADDRESS:{$SERVER_NAME:localhost}} {
+	# Sans domaine public : deux options.
+	# - HTTP clair sur le LAN (smartphones, rien à configurer) : CADDY_SITE_ADDRESS=http://192.0.2.10
+	#   (le préfixe http:// désactive TLS pour ce site ; prévoir aussi DEFAULT_URI et
+	#    CADDY_MERCURE_PUBLIC_URL en http://, sinon mixed content bloqué par le navigateur)
+	# - HTTPS avec nom local : CADDY_TLS="tls internal" + SERVER_NAME=banque.lan + /etc/hosts côté clients
+	#   (curl/les navigateurs n'envoient pas de SNI pour une IP littérale : handshake refusé sinon).
 	{$CADDY_TLS:}
 
 	log {

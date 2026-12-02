@@ -37,7 +37,9 @@ Variables optionnelles :
 |---|---|
 | `VEHICLE_LOOKUP_PROVIDER=rapidapi` + `VEHICLE_LOOKUP_TOKEN` | Pré-remplissage fiche véhicule par plaque (désactivé par défaut) |
 | `SERVER_NAME=banque.example.fr` | Nom de domaine public (HTTPS Let's Encrypt auto) |
-| `CADDY_TLS="tls internal"` | Certificat auto-signé (CA interne Caddy) — **obligatoire si `SERVER_NAME` est une IP ou un nom local** (ex. `banque.lan`) : Let's Encrypt ne délivre pas pour une IP, et curl/les navigateurs n'envoient pas de SNI pour une IP littérale → handshake TLS refusé (`curl` code 000). Ajouter alors `192.0.2.10 banque.lan` dans le `/etc/hosts` des postes clients et utiliser `https://banque.lan/` |
+| `SERVER_NAME=banque.example.fr` | Nom de domaine public (HTTPS Let's Encrypt auto) |
+| `CADDY_SITE_ADDRESS=http://192.0.2.10` | **Accès LAN sans domaine, recommandé pour des smartphones** : sert en HTTP clair (le préfixe `http://` désactive TLS). Prévoir aussi `DEFAULT_URI=http://192.0.2.10` et `CADDY_MERCURE_PUBLIC_URL=http://192.0.2.10/.well-known/mercure` (sinon mixed content bloqué). Accès direct `http://192.0.2.10/` depuis n'importe quel appareil, rien à configurer. **HTTP = trafic non chiffré sur le LAN** : n'accepter que sur un réseau de confiance (voir « Sécurité réseau »). |
+| `CADDY_TLS="tls internal"` | Variante HTTPS pour nom local (`SERVER_NAME=banque.lan` + entrée `/etc/hosts` côté clients) : certificat auto-signé CA interne Caddy. Nécessaire si `SERVER_NAME` est une IP en HTTPS, car curl/les navigateurs n'envoient pas de SNI pour une IP littérale → handshake refusé (`curl` code 000). |
 | `HTTP_PORT=80` / `HTTPS_PORT=443` | Ports publiés sur l'hôte (défaut 8180/8543) |
 | `BIND_ADDRESS=0.0.0.0` | Exposer au-delà de localhost (défaut `127.0.0.1`) |
 
@@ -76,8 +78,9 @@ $DCP up --detach --wait
   (`frankenphp/docker-entrypoint.sh`).
 - `database` (Postgres 17) n'est **pas** exposé sur l'hôte en prod.
 - HTTPS : si `SERVER_NAME` est un domaine public joignable, Caddy obtient automatiquement un
-  certificat Let's Encrypt. Sinon (IP, réseau local), certificat auto-signé à valider dans le
-  navigateur.
+  certificat Let's Encrypt. Sans domaine public (IP, réseau local) : soit `CADDY_SITE_ADDRESS=http://<IP>`
+  pour servir en HTTP clair (pratique pour des smartphones, voir tableau ci-dessus), soit un nom
+  local + `CADDY_TLS="tls internal"` (certificat auto-signé à valider dans le navigateur).
 
 Application disponible sur `https://<SERVER_NAME>` (ou `https://<SERVER_NAME>:<HTTPS_PORT>`).
 
