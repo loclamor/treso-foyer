@@ -11,6 +11,10 @@
 {$CADDY_EXTRA_CONFIG}
 
 {$SERVER_NAME:localhost} {
+	# Sans domaine public (ex. SERVER_NAME=<IP> ou nom .lan), passer CADDY_TLS="tls internal"
+	# : curl et les navigateurs n'envoient pas de SNI pour une IP littérale, le handshake échoue sinon.
+	{$CADDY_TLS:}
+
 	log {
 		{$CADDY_SERVER_LOG_OPTIONS}
 		# Redact the authorization query parameter that can be set by Mercure

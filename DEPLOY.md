@@ -37,6 +37,7 @@ Variables optionnelles :
 |---|---|
 | `VEHICLE_LOOKUP_PROVIDER=rapidapi` + `VEHICLE_LOOKUP_TOKEN` | Pré-remplissage fiche véhicule par plaque (désactivé par défaut) |
 | `SERVER_NAME=banque.example.fr` | Nom de domaine public (HTTPS Let's Encrypt auto) |
+| `CADDY_TLS="tls internal"` | Certificat auto-signé (CA interne Caddy) — **obligatoire si `SERVER_NAME` est une IP ou un nom local** (ex. `banque.lan`) : Let's Encrypt ne délivre pas pour une IP, et curl/les navigateurs n'envoient pas de SNI pour une IP littérale → handshake TLS refusé (`curl` code 000). Ajouter alors `192.0.2.10 banque.lan` dans le `/etc/hosts` des postes clients et utiliser `https://banque.lan/` |
 | `HTTP_PORT=80` / `HTTPS_PORT=443` | Ports publiés sur l'hôte (défaut 8180/8543) |
 | `BIND_ADDRESS=0.0.0.0` | Exposer au-delà de localhost (défaut `127.0.0.1`) |
 
